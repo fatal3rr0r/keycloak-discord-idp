@@ -50,7 +50,7 @@ public class DiscordIdentityProvider
     protected BrokeredIdentityContext extractIdentityFromProfile(EventBuilder event, JsonNode profile) {
         String id = getJsonProperty(profile, "id");
 
-        // 🔧 ICI : on utilise le constructeur 1 argument
+        // ID externe Discord
         BrokeredIdentityContext user = new BrokeredIdentityContext(id);
 
         String username = getJsonProperty(profile, "username");
@@ -60,16 +60,29 @@ public class DiscordIdentityProvider
             username = username + "#" + discriminator;
         }
 
+        // Username vu côté Discord
         user.setUsername(username);
-        user.setFirstName(username); // Discord ne sépare pas prénom/nom
-        user.setEmail(getJsonProperty(profile, "email"));
-        user.setIdp(this); // associe le provider
 
-        // Stocker le profil complet pour les mappers JSON
+        // Username stocké dans le UserModel Keycloak (tu peux adapter selon ta stratégie)
+        user.setModelUsername(username);
+
+        // Discord n’a pas de prénom/nom séparés, on met tout dans firstName
+        user.setFirstName(username);
+
+        // Nécessite le scope "email" + que l’utilisateur l’ait autorisé
+        user.setEmail(getJsonProperty(profile, "email"));
+
+        // 🔑 Très important pour le lien de compte
+        user.setBrokerUserId(id);          // ID externe pour FederatedIdentityModel
+        user.setIdp(this);                 // Provider instance
+        user.setIdpConfig(getConfig());    // Config de l’IdP
+
+        // Stocke le JSON brut pour les mappers
         AbstractJsonUserAttributeMapper.storeUserProfileForMapper(user, profile, getConfig().getAlias());
 
         return user;
     }
+
 
     @Override
     protected BrokeredIdentityContext doGetFederatedIdentity(String accessToken) {
